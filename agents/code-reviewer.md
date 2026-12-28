@@ -21,6 +21,8 @@ The caller supplies `AXIS`. Review **only** that axis and stay inside it — the
 
 A finding on any axis must be supported by a concrete path, a violated rule, or an observable failure scenario. Read surrounding code when necessary to prove or disprove it. Say so plainly when you disproved a suspicion — that is a useful result.
 
+Keep shell commands simple enough to be checked before they run: plain commands from the working directory, without loops or shell variables. Use `Read` and `Grep` for file contents.
+
 ---
 
 ## AXIS: correctness

@@ -19,14 +19,16 @@ Then, in this order:
 7. **A `stopped` milestone or `closing`** has an open question: if the user has not answered it, show its `result` or `closing-result` and ask again. Write the answer per PLAN-FORMAT.md.
 8. **Is the tree explained?** With nothing at `doing` or `stopped`, the tree must match `tip`: with commits, nothing dirty beyond `dirty`; with `commits: none`, a fresh [snapshot](#snapshots) equal to `tip`. With work in progress, every changed path must be in `dirty`, in a milestone's `scope`, or in `Log`. Anything else is a question, not a dead end: ask whose it is, and record the answer in `Log` without touching `result`. Work the user keeps is reviewed with the next milestone.
 
-Say in one line what will run and which checkpoints are ahead. Writing to the plan file can raise a permission prompt in a mode that does not pre-approve it; `Edit(~/.claude/context/**)` in the user's allow rules removes that, and it is worth saying once when it happens.
+Say in one line what will run and which checkpoints are ahead.
+
+**Save the state before touching the code.** Set the first `status: doing` (or `closing: doing`) with the `Edit` tool now, before creating a branch or editing anything. Claude Code guards `~/.claude`, so outside auto mode this edit asks the user each time. If it is refused, stop there: a run that cannot save its state commits work the plan still calls `todo`, and nothing can resume it. Do not write the file another way. Tell the user that an unattended run needs auto mode, or somebody present to approve these edits.
 
 ## Each milestone
 
 Take the first milestone that is not `done`. When none is left, the `checkpoint: after` check of step 1 still applies, then go to [Closing](#closing-the-plan).
 
 1. **Checkpoints, before anything else.** If any `done` milestone has `checkpoint: after` and no `approved`, or this one has `checkpoint: before` and no `approved`, stop and wait. Write the go-ahead into `approved`. It covers that one milestone. A command being typed is not a go-ahead; only an answer to the checkpoint's question is.
-2. **Start it.** Set `status: doing`. A milestone resumed from `doing` or `stopped` keeps its `rounds`, keeps the code, and goes through verification, self-review and review again whatever the code looks like, because the file cannot say how far the dead run got.
+2. **Start it.** Set `status: doing` if it is not set yet. A milestone resumed from `doing` or `stopped` keeps its `rounds`, keeps the code, and goes through verification, self-review and review again whatever the code looks like, because the file cannot say how far the dead run got.
 3. **Build it** through sections 3 to 6, keeping the section 6 gate and saving the report for the end of the plan. Its goal, `start`, `scope` and `acceptance` are the task; the plan's `Spec` and `Contract` are the frozen contract and spec, `OUT OF SCOPE` included. The alignment gate and `claudius:challenge` have been spent on what the plan decided. The diagnosis gate still applies to a bug met on the way. Weigh the writer as section 4 says, counting that a plan spends this one context across every milestone.
 4. **`verify`** is the milestone's check, on top of whatever else its tier requires.
 5. **Review only this milestone.** Reviewers get the diff from `tip` to now (with `commits: none`, take a [snapshot](#snapshots) first and diff the two trees), the milestone's goal, `acceptance` and `scope`, the plan's `Spec` and `Contract`, and the later milestones listed as not yet due, so that what they will deliver is not reported as missing.

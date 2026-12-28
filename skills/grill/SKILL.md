@@ -3,6 +3,8 @@ name: grill
 description: Relentless alignment interview that stress-tests a plan, design or feature request before any code is written. Use when the user says "grill me", "przepytaj mnie", "dopytaj", when a request is large or ambiguous, or before starting COMPLEX / HIGH-RISK work.
 disable-model-invocation: true
 argument-hint: "[topic]"
+allowed-tools:
+  - Read(~/.claude/context/**)
 ---
 
 # Grill

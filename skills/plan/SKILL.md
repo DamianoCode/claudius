@@ -3,6 +3,9 @@ name: plan
 description: Turn a task too large for one implement run into an approved plan file — ordered vertical milestones, each with its scope, acceptance and verify command, kept privately — and show or correct it later. Use when the user says "plan this", "zaplanuj", "plan pracy", or hands over work that spans several reviewable changes. Writes no code: execution is `/claudius:implement plan <slug>`.
 disable-model-invocation: true
 argument-hint: "[task] | status [slug] | amend <slug> <correction>"
+allowed-tools:
+  - Read(${CLAUDE_PLUGIN_ROOT}/**)
+  - Read(~/.claude/context/**)
 ---
 
 # Plan
@@ -29,7 +32,7 @@ Without a block, settle what is open in one round of **AskUserQuestion**, with y
 
 ## 2. Facts
 
-Read `PROJECT.md` and `CONTEXT.md` from the private directory when they exist, and run one focused `claudius:Explore` for the implementation, the analogous pattern and the contract touchpoints. Ask for paths, symbols and conclusions.
+Read `PROJECT.md` and `CONTEXT.md` from the private directory when they exist, and reuse what this conversation has already established. For what is still unknown about the implementation, the analogous pattern or the contract touchpoints, run one focused `claudius:Explore`. Ask for paths, symbols and conclusions.
 
 When the plan commits to something expensive to reverse and more than one reasonable approach exists, call the Skill tool with "claudius:challenge" now, before slicing. Skip it for what the user already weighed.
 

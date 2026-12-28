@@ -1,7 +1,10 @@
 ---
 name: diagnose
 description: Disciplined diagnosis loop for hard bugs and performance regressions. Use when the user says "diagnose", "zdiagnozuj", "debug this", or reports something broken, throwing, failing, hanging or slow — and the cause is not already obvious from the stack trace.
-argument-hint: "[objaw]"
+argument-hint: "[symptom]"
+allowed-tools:
+  - Read(${CLAUDE_PLUGIN_ROOT}/**)
+  - Read(~/.claude/context/**)
 ---
 
 # Diagnose

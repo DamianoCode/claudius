@@ -4,7 +4,7 @@ Choose the workflow by engineering risk, not by file count. The fast path in `SK
 
 ## Risk triggers
 
-The canonical list of risk triggers is the one in [SKILL.md](./SKILL.md), under "Fast path". It does triple duty: hitting a trigger ends the fast path, classifies the change as COMPLEX / HIGH-RISK, and sets how many reviewers it gets. Add a new kind of risk **there**, and it takes effect in all three places at once.
+The canonical list of risk triggers is the one in [SKILL.md](./SKILL.md), under "Fast path". Hitting a trigger ends the fast path, classifies the change as COMPLEX / HIGH-RISK, and sets how many reviewers it gets.
 
 How many reviewers a change gets is decided once, in [REVIEW.md](./REVIEW.md). Two conditions add reviewers there without being risks in themselves: a sizeable refactor, and verification that left real uncertainty.
 

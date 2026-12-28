@@ -1,6 +1,8 @@
 ---
 name: codebase-design
 description: Shared vocabulary for designing deep modules. Use when designing or improving a module's interface, deciding where a seam goes, judging whether an abstraction earns its keep, making code more testable — or when another skill needs the deep-module vocabulary.
+allowed-tools:
+  - Read(~/.claude/context/**)
 ---
 
 # Codebase Design
@@ -68,7 +70,7 @@ When designing an interface, ask: can I reduce the number of methods? Can I simp
 
 ## Where the seams actually are
 
-Tests live at seams, never against internals. **Agree the seams before writing tests** — write down which seams are under test and confirm them. You cannot test everything; agreeing the seams up front is how testing effort lands on critical paths and complex logic instead of every edge case.
+Tests live at seams, never against internals. **Choose the seams before writing tests** and say which ones are under test. Ask the user only when the choice is a real trade-off they have not settled. You cannot test everything; choosing the seams up front is how testing effort lands on critical paths and complex logic instead of every edge case.
 
 Which seams are real in *this* repository is a project fact, not a design principle. Read `~/.claude/context/<main-tree-basename>/PROJECT.md` — its "Seams and test coverage" section records where a genuine test culture exists and where there is none.
 

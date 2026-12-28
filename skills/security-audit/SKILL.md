@@ -3,6 +3,9 @@ name: security-audit
 description: Audit chosen trust boundaries of a repository for security vulnerabilities — one to three read-only `security-auditor` agents trace attacker-controlled input to the sink, a fresh `security-verifier` tries to refute every serious finding, and the result is kept privately so the next run targets what changed. Use when the user says "security audit", "audit security", "find vulnerabilities", "audyt bezpieczeństwa", "znajdź podatności", "sprawdź bezpieczeństwo". Not for the pending diff — that is `/security-review` — and not a step of implement.
 disable-model-invocation: true
 argument-hint: "[area, paths or boundaries — empty for the whole repository]"
+allowed-tools:
+  - Read(${CLAUDE_PLUGIN_ROOT}/**)
+  - Read(~/.claude/context/**)
 ---
 
 # Security audit

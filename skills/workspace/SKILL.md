@@ -2,6 +2,8 @@
 name: workspace
 description: Isolate work in progress the way a repository has opted in to — a worktree slot from a reusable pool, an Orca worktree, or a branch of the main checkout. Use only in a repository whose session start printed a [workspace] line, when an edit was refused as shared ground, or when the user explicitly asks to set up, switch, pause, check or clean up this workspace ("skonfiguruj workspace", "tryb pracy", "worktree slot", "posprzątaj worktree"). Never to push this workflow onto a repository that has its own.
 argument-hint: "[init | take <branch> | release | prepare | mode <worktrees|branches|off> | provider <pool|orca|auto> | status | sweep]"
+allowed-tools:
+  - Read(~/.claude/context/**)
 ---
 
 # Workspace
@@ -13,7 +15,7 @@ Work in progress needs its own place. A repository opts in through a private `wo
 - **worktrees** — several sessions at once. Each takes a slot from a pool of long-lived worktrees beside the repository (`../<repo>-worktrees/slot-N` unless configured otherwise). Only the branch changes between tasks, so dependencies, caches and env files stay warm, where a fresh worktree per task would reinstall everything and linger after the merge.
 - **branches** — one session at a time. `take` switches the main checkout to a work branch; nothing else is created on disk.
 
-The CLI is `bin/workspace.mjs` in this plugin, two directories above this file; the session-start line and the edit guard print its full path. Progress goes to stderr; `take` prints the working path as its last stdout line.
+The CLI is `bin/workspace.mjs` in this plugin; `<plugin>` below stands for `${CLAUDE_PLUGIN_ROOT}`. Put the path in quotes. The session-start line and the edit guard print the whole command. Progress goes to stderr; `take` prints the working path as its last stdout line.
 
 ## worktrees mode
 

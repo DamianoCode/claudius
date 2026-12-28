@@ -74,7 +74,9 @@
 //                                  show or switch who creates worktrees
 //   workspace.mjs sweep [--yes]    free slots (and remove Orca worktrees) whose PR has merged,
 //                                  free slots whose session has ended
-//   workspace.mjs session-end      SessionEnd hook: free the ending session's slots when safe
+//   workspace.mjs session-end [--now]
+//                                  SessionEnd hook: free the ending session's slots when safe,
+//                                  in a background process; --now does it in this one
 //
 // A claim records the Claude Code session and process that made it. A slot whose
 // session has ended is reclaimed only when nothing in it would be lost; otherwise it
@@ -82,13 +84,14 @@
 //
 // Progress goes to stderr, so `take` can be consumed as `cd "$(node workspace.mjs take x)"`.
 
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { canonical, locateRepo } from '../hooks/lib/repo.mjs';
 import {
@@ -319,6 +322,13 @@ function claimState(claim) {
   return 'claimed';
 }
 
+// Whether a claim belongs to this Claude Code session. The process counts as well as the
+// session id: /clear starts a new id in the same process, and the slot is still its own.
+function isOwnClaim(claim, session = process.env.CLAUDE_CODE_SESSION_ID) {
+  const pid = Number(process.env.CLAUDE_PID) || null;
+  return Boolean((claim?.session && claim.session === session) || (claim?.pid && claim.pid === pid));
+}
+
 function writeClaim(ctx, name, branch) {
   writeFileSync(lockFile(ctx, name), JSON.stringify({
     branch: branch ?? null,
@@ -488,8 +498,7 @@ function slotHoldingBranch(ctx, branch) {
   }
   const name = basename(holder.path);
   const claim = readClaim(ctx, name);
-  const mine = claim?.session && claim.session === process.env.CLAUDE_CODE_SESSION_ID;
-  if (claimState(claim) === 'claimed' && !mine) {
+  if (claimState(claim) === 'claimed' && !isOwnClaim(claim)) {
     throw new Refusal(`${branch} is in use in ${name} by another live session (since ${claim.since}).`);
   }
   return { path: holder.path, name, adopted: true };
@@ -773,19 +782,43 @@ function release(ctx, arg, { force = false } = {}) {
 
 // SessionEnd: the ending session's slots go back to the pool when nothing would be lost.
 // Never refuses anything and never prints to stdout — a session must always be able to end.
+// Under the mutex, because another session may be taking a slot at the same moment: a claim
+// read here must still be the ending session's when it is removed.
 function sessionEnd(ctx, sessionId) {
-  if (!sessionId || ctx.mode === 'off') return;
-  for (const slot of slots(ctx)) {
-    const claim = readClaim(ctx, slot.name);
-    if (claim?.session !== sessionId) continue;
-    const reason = unsafeReason(slot.path);
-    if (reason) {
-      log(`${slot.name} stays claimed: ${reason}. Resume with take ${slot.branch ?? '<branch>'}.`);
-      continue;
+  withMutex(ctx, () => {
+    for (const slot of slots(ctx)) {
+      if (!isOwnClaim(readClaim(ctx, slot.name), sessionId)) continue;
+      const reason = unsafeReason(slot.path);
+      if (reason) {
+        log(`${slot.name} stays claimed: ${reason}. Resume with take ${slot.branch ?? '<branch>'}.`);
+        continue;
+      }
+      freeSlot(ctx, slot);
+      log(`${slot.name} released at session end.`);
     }
-    freeSlot(ctx, slot);
-    log(`${slot.name} released at session end.`);
-  }
+  });
+}
+
+// Read from the claim files alone, so the hook spends no git process on the usual answer: no.
+function holdsClaim(ctx, sessionId) {
+  if (!existsSync(ctx.state)) return false;
+  return readdirSync(ctx.state)
+    .filter((file) => file.endsWith('.json') && !file.endsWith('.prepared.json'))
+    .some((file) => isOwnClaim(readClaim(ctx, file.slice(0, -'.json'.length)), sessionId));
+}
+
+// Claude Code gives all SessionEnd hooks 1.5 seconds together, and a timeout declared by a
+// plugin does not raise it. Checking and freeing a few slots of a large repository takes
+// longer, so the hook only decides whether there is anything to do and leaves it to a
+// process of its own. It runs in the main tree: a process inside a slot would hold its folder.
+function detachSessionEnd(ctx, input) {
+  spawn(process.execPath, [fileURLToPath(import.meta.url), 'session-end', '--now'], {
+    cwd: ctx.main,
+    detached: true,
+    windowsHide: true,
+    stdio: 'ignore',
+    env: { ...process.env, CLAUDIUS_SESSION_END: JSON.stringify({ session_id: input.session_id, cwd: ctx.main }) },
+  }).unref();
 }
 
 // One GitHub query for every branch instead of one per worktree. Without gh the PR
@@ -1085,7 +1118,7 @@ function init(start, opts) {
 
 function readHookInput() {
   try {
-    return JSON.parse(readFileSync(0, 'utf8'));
+    return JSON.parse(process.env.CLAUDIUS_SESSION_END ?? readFileSync(0, 'utf8'));
   } catch {
     return {};
   }
@@ -1101,7 +1134,14 @@ if (command === 'session-end') {
   // A hook: silent without a pool, and never a failing exit.
   try {
     const input = readHookInput();
-    sessionEnd(loadContext(input.cwd || process.cwd()), input.session_id);
+    // After /clear the same process goes on working in the same slot.
+    if (input.session_id && input.reason !== 'clear') {
+      const ctx = loadContext(input.cwd || process.cwd());
+      if (ctx.mode !== 'off' && holdsClaim(ctx, input.session_id)) {
+        if (flag('--now')) sessionEnd(ctx, input.session_id);
+        else detachSessionEnd(ctx, input);
+      }
+    }
   } catch (error) {
     if (!(error instanceof Refusal)) log(`session-end: ${error.message}`);
   }

@@ -2,6 +2,8 @@
 name: challenge
 description: One independent second opinion on a proposed approach before it is built — is it worth building, and this way. Use when the user says "challenge this", "poke holes", "podważ to", "sprawdź ten pomysł", "czy to ma sens", or when a plan is about to commit to something expensive to reverse. Not for small or easily reverted changes, and not for reviewing code that already exists.
 argument-hint: "[proposal]"
+allowed-tools:
+  - Read(~/.claude/context/**)
 ---
 
 # Challenge
