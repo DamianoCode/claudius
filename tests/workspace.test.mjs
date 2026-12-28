@@ -15,6 +15,8 @@ import {
   REPO_ROOT,
   runHook,
   withTmpDir,
+  makeTmpDir,
+  removeDir,
   envWith,
   envWithHome,
   envNoRepoAbove,
@@ -413,7 +415,7 @@ test('a branch held by another live session is refused rather than shared', () =
   withTmpDir('claudius-pool-', (boundary) => {
     const w = world(boundary, {});
     slot(w, ['take', 'feat/a'], w.main, { env: { CLAUDE_CODE_SESSION_ID: 'A', CLAUDE_PID: String(process.pid) } });
-    const result = slot(w, ['take', 'feat/a'], w.main, { env: { CLAUDE_CODE_SESSION_ID: 'B', CLAUDE_PID: String(process.pid) } });
+    const result = slot(w, ['take', 'feat/a'], w.main, { env: { CLAUDE_CODE_SESSION_ID: 'B', CLAUDE_PID: String(process.ppid) } });
     assert.equal(result.status, 2);
     assert.match(result.stderr, /another live session/);
   });
@@ -426,9 +428,9 @@ test('session-end frees the ending session\'s safe slots and keeps the rest', ()
     const safe = lastLine(slot(w, ['take', 'feat/safe'], w.main, { env: live }).stdout);
     const risky = lastLine(slot(w, ['take', 'feat/risky'], w.main, { env: live }).stdout);
     git(risky, 'commit', '-q', '--allow-empty', '-m', 'unpushed');
-    const foreign = lastLine(slot(w, ['take', 'feat/foreign'], w.main, { env: { ...live, CLAUDE_CODE_SESSION_ID: 'T' } }).stdout);
+    const foreign = lastLine(slot(w, ['take', 'feat/foreign'], w.main, { env: { CLAUDE_CODE_SESSION_ID: 'T', CLAUDE_PID: String(process.ppid) } }).stdout);
 
-    const ended = slot(w, ['session-end'], w.main, { input: JSON.stringify({ session_id: 'S', cwd: safe }) });
+    const ended = slot(w, ['session-end', '--now'], w.main, { input: JSON.stringify({ session_id: 'S', cwd: safe }) });
     assert.equal(ended.status, 0);
     assert.equal(ended.stdout, '', 'a SessionEnd hook prints nothing to stdout');
 
@@ -436,6 +438,47 @@ test('session-end frees the ending session\'s safe slots and keeps the rest', ()
     assert.equal(claimed(safe), false);
     assert.equal(claimed(risky), true);
     assert.equal(claimed(foreign), true);
+  });
+});
+
+const claimFile = (w, path) => join(w.main, '.git', 'claudius-slots', `${basename(path)}.json`);
+
+test('the SessionEnd hook hands the work to a background process, which frees the slot', async () => {
+  const boundary = makeTmpDir('claudius-pool-');
+  try {
+    const w = world(boundary, {});
+    const path = lastLine(slot(w, ['take', 'feat/a'], w.main, { env: { CLAUDE_CODE_SESSION_ID: 'S', CLAUDE_PID: String(process.pid) } }).stdout);
+    const ended = slot(w, ['session-end'], w.main, { input: JSON.stringify({ session_id: 'S', cwd: path, reason: 'other' }) });
+    assert.equal(ended.status, 0);
+    assert.equal(ended.stdout + ended.stderr, '');
+
+    const mutex = join(w.main, '.git', 'claudius-slots', '.mutex');
+    const deadline = Date.now() + 20_000;
+    while ((existsSync(claimFile(w, path)) || existsSync(mutex)) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(existsSync(claimFile(w, path)), false, 'the background process never freed the slot');
+    assert.equal(existsSync(mutex), false);
+    await new Promise((r) => setTimeout(r, 300)); // let it exit before its folder is removed
+  } finally {
+    removeDir(boundary);
+  }
+});
+
+test('/clear keeps the slot: the same process goes on working in it under a new session id', () => {
+  withTmpDir('claudius-pool-', (boundary) => {
+    const w = world(boundary, {});
+    const pid = String(process.pid);
+    const path = lastLine(slot(w, ['take', 'feat/a'], w.main, { env: { CLAUDE_CODE_SESSION_ID: 'S', CLAUDE_PID: pid } }).stdout);
+    slot(w, ['session-end', '--now'], w.main, { env: { CLAUDE_PID: pid }, input: JSON.stringify({ session_id: 'S', cwd: path, reason: 'clear' }) });
+    assert.equal(existsSync(claimFile(w, path)), true);
+    assert.equal(git(path, 'branch', '--show-current'), 'feat/a');
+
+    // The new session id owns the slot through its process: it can resume it, and its end frees it.
+    const after = { CLAUDE_CODE_SESSION_ID: 'S2', CLAUDE_PID: pid };
+    assert.equal(slot(w, ['take', 'feat/a'], w.main, { env: after }).status, 0);
+    const again = lastLine(slot(w, ['take', 'feat/b'], w.main, { env: { ...after, CLAUDE_CODE_SESSION_ID: 'S' } }).stdout);
+    slot(w, ['session-end', '--now'], w.main, { env: after, input: JSON.stringify({ session_id: 'S2', cwd: path, reason: 'other' }) });
+    assert.equal(existsSync(claimFile(w, path)), false);
+    assert.equal(existsSync(claimFile(w, again)), false);
   });
 });
 

@@ -49,14 +49,14 @@ The bottom four fire on their own when the task calls for them; you never type t
 
 The model tiering is deliberate: reconnaissance and verification are cheap and mechanical, review, the second opinion, the attack and the audit are where judgement has to be paid for. Who writes the implementation is not fixed — it is decided per task by comparing the size of an honest brief against the size of the work, because a worker's exploration dies with its context while the same work done in the main conversation stays there for the rest of the session.
 
-The agents name model aliases, not versions, so each tier follows Claude Code's current default for it. From Claude Code 2.1.280, `opus` is Claude Opus 5.5 — on Microsoft Foundry the alias still points at an older Opus. Its default effort is `medium`, one level below Claude Opus 5's; `code-reviewer`, `skeptic`, `breaker` and the two security agents set `high` explicitly, so the judgement tier does not drop a level with the upgrade. `effort` on the haiku agents takes effect when `haiku` resolves to Claude Haiku 5.5, whose default is the same `medium` they set; on Claude Haiku 4.5, which has no effort levels, it is ignored.
+The agents name model aliases, not versions, so each tier follows Claude Code's current default for it. As of December 2026, on Claude Code 2.1.354 or later, `opus` is Claude Opus 5.6 and `sonnet` is Claude Sonnet 5.6; a provider, region or organization setting can hold an alias on an earlier version. The default effort of `opus` is `medium`, one level below Claude Opus 5's; `code-reviewer`, `skeptic`, `breaker` and the two security agents set `high` explicitly, so the judgement tier does not drop a level with the upgrade. `effort` on the haiku agents takes effect when `haiku` resolves to Claude Haiku 5.5, whose default is the same `medium` they set; on Claude Haiku 4.5, which has no effort levels, it is ignored.
 
 ### Hooks
 
 - **`SessionStart`** — tells you when a project overlay has gone stale relative to the manifests, rules and schemas it was built from. Silent when fresh, and silent when there is no overlay at all. In a repository with a workspace config, also says in one line which mode it uses and how to start and finish work.
 - **`PreToolUse`** — in a repository with a workspace config, refuses edits to protected paths on shared ground — the main tree in worktrees mode, a protected branch in branches mode — and answers with the command that fixes it. Silent everywhere else, and never spawns a process, because it runs on every edit.
 - **`PostToolUse`** — collapses long successful test/lint/build output to the lines that carry signal, deciding from the shape of the output rather than a list of command names. Anything that looks like a failure passes through whole.
-- **`SessionEnd`** — in worktrees mode, frees the ending session's slots when nothing in them would be lost. Never blocks an exit.
+- **`SessionEnd`** — in worktrees mode, frees the ending session's slots when nothing in them would be lost, in a background process because Claude Code allows these hooks 1.5 seconds. Never blocks an exit, and leaves the slot alone after `/clear`, when the session goes on.
 - **`SubagentStop`** — refuses a worker that stopped without editing anything or without its completion report — a reviewer without its `REVIEW`, a skeptic without its `VERDICT`, a breaker without its `BREAKER`, an auditor without its `AUDIT`, a verifier without its `VERIFY` — and asks it to continue in the same context once. Never loops. The request arrives as feedback rather than a hook error, which needs Claude Code 2.1.163 or later.
 
 ## Five ideas worth stealing even if you take nothing else
@@ -73,10 +73,11 @@ The agents name model aliases, not versions, so each tier follows Claude Code's 
 
 ## The private context directory
 
-Up to five kinds of file live per repository under `~/.claude/context/<main-tree-basename>/`, and **never inside the working tree** — a shared repository should not gain files that change how a whole team works:
+Up to six kinds of file live per repository under `~/.claude/context/<main-tree-basename>/`, and **never inside the working tree** — a shared repository should not gain files that change how a whole team works:
 
 - `PROJECT.md` — engineering mechanics: stack, verified commands, real seams, hazards, hard rules. Written by `project-profile`.
 - `CONTEXT.md` — the domain glossary. Written by `domain-model`, one confirmed term at a time.
+- `adr/NNNN-slug.md` — decision records, for choices that are hard to reverse. Written by `domain-model`.
 - `plans/<slug>.md` — approved plans and the state of their runs. Written by `plan`, kept current by `implement`. See [PLAN-FORMAT](skills/plan/PLAN-FORMAT.md).
 - `workspace.json` — how work in progress is isolated: worktree slots or branches. See `skills/workspace/SKILL.md`.
 - `SECURITY.md` — open findings, what needs validation, and which boundaries were covered at which commit. Written by `security-audit`, never with a secret's value in it. See [SECURITY-FORMAT](skills/security-audit/SECURITY-FORMAT.md).
@@ -85,15 +86,21 @@ The folder is named after the **main** working tree, so a session inside a linke
 
 All are optional. Without them every skill still works; it just re-derives the same facts from the repository on each run.
 
-A plan run updates its file after every step. If your permission mode prompts for that, add `Edit(~/.claude/context/**)` to your allow rules so an unattended run does not sit waiting on it.
+Each skill asks for the narrow permissions it needs, for the turn that started it: to read the plugin's own reference files and this directory. Claude Code drops that grant at your next message, so a long session can still prompt. To settle it once, add these to `permissions.allow` in your settings:
+
+```json
+["Read(~/.claude/plugins/cache/claudius/**)", "Read(~/.claude/context/**)"]
+```
+
+Writing is different. Claude Code guards `~/.claude`, and outside auto mode it asks before every edit there, allow rule or not. A plan run saves its state after every step, so **run plans in auto mode** when nobody is there to approve. In any other mode the run checks this first and stops before touching the code if the state cannot be saved.
 
 ## Language
 
-The skills and agents are written in English. They answer in whatever language you write in, and the private notes they produce follow the language your team actually speaks. Only the structural keys stay in English, because the skills and the hooks find each other by them: `DECISIONS`, `OUT OF SCOPE`, `ACCEPTANCE CRITERIA` and `OPEN RISKS` from an interview; the keys of a plan file; `SCOPE`, `CHANGED`, `RESULT`, `REVIEW`, `AXIS`, `VERDICT`, `BREAKER`, `AUDIT` and `VERIFY` from the agents, and the headings of `SECURITY.md`. Trigger phrases in a skill description are the other exception — they are matched against what the user actually types, so they stay multilingual.
+The skills and agents are written in English. They answer in whatever language you write in, and the private notes they produce follow the language your team actually speaks. Only the structural keys stay in English, because the skills and the hooks find each other by them: `DECISIONS`, `OUT OF SCOPE`, `ACCEPTANCE CRITERIA` and `OPEN RISKS` from an interview; the keys of a plan file; `SCOPE`, `CHANGED`, `RESULT`, `REVIEW`, `AXIS`, `VERDICT`, `BREAKER`, `AUDIT` and `VERIFY` from the agents, and the headings of `SECURITY.md`. Trigger phrases in a skill description are the other exception, and stay multilingual. They start a skill only when the model may invoke it; the skills marked "you" above run when you type their command.
 
 ## Development
 
-The hooks are the only executable code here, and they are covered:
+The hooks and the workspace CLI (`bin/`) are the only executable code here, and both are covered:
 
 ```
 npm test
@@ -119,7 +126,7 @@ node bin/workspace.mjs provider auto      # who makes worktrees: pool · orca ·
 node bin/workspace.mjs prepare            # inside a worktree: copy and prepare steps, e.g. as Orca's setup line
 ```
 
-Everything project-specific — mode, folders, base branch, protected paths and branches, what survives between tasks, which files to copy and which install steps to run when a lockfile changes — lives in the private `workspace.json`, so the repository itself gains nothing. The config names the main tree it belongs to (`"main"`), because its folder is named only after the repository's: a cloned repository with the same folder name is refused rather than handed your `prepare` steps. An older config without `"main"` and is ignored until you add it — the session notice says exactly what to add.
+Everything project-specific — mode, folders, base branch, protected paths and branches, what survives between tasks, which files to copy and which install steps to run when a lockfile changes — lives in the private `workspace.json`, so the repository itself gains nothing. The config names the main tree it belongs to (`"main"`), because its folder is named only after the repository's: a cloned repository with the same folder name is refused rather than handed your `prepare` steps. An older config without `"main"` is ignored until you add it — the session notice says exactly what to add.
 
 **Opt-in, never imposed.** Without a `workspace.json` nothing changes: the hooks stay silent, the CLI refuses to act and the skill does not suggest itself, so a repository with its own worktree scripts or branch habits keeps them. `node bin/workspace.mjs init` proposes a config from the repository — base branch, where existing worktrees already live, code folders, caches, env files, the install step — with the reason for each value, and writes it only when asked (`--dry-run` to look first). `mode off` pauses a configured repository without deleting anything; `CLAUDIUS_WORKSPACE=off` switches the feature off everywhere.
 

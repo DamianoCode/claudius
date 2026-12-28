@@ -1,6 +1,9 @@
 ---
 name: domain-model
 description: Build and sharpen the project's domain glossary and decision records — privately, outside the repository. Use when discussing project terminology, when a term is ambiguous or overloaded, when writing or editing CONTEXT.md, or when recording a hard-to-reverse decision.
+allowed-tools:
+  - Read(${CLAUDE_PLUGIN_ROOT}/**)
+  - Read(~/.claude/context/**)
 ---
 
 # Domain Model

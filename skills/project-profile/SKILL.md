@@ -2,6 +2,8 @@
 name: project-profile
 description: Build or refresh the private engineering overlay for the current repository — stack, verified commands, testable seams, hazards and hard rules. Use when starting work in a new repository, when the other skills have no overlay to read, or when the stack has changed materially.
 disable-model-invocation: true
+allowed-tools:
+  - Read(~/.claude/context/**)
 ---
 
 # Project Profile

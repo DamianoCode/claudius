@@ -3,6 +3,9 @@ name: implement
 description: Robust implementation workflow for features, bug fixes and refactors with bounded reconnaissance, production implementation, verification, self-review, and independent review of everything beyond the fast path.
 disable-model-invocation: true
 argument-hint: "[task] | plan <slug>"
+allowed-tools:
+  - Read(${CLAUDE_PLUGIN_ROOT}/**)
+  - Read(~/.claude/context/**)
 ---
 
 # Implement
@@ -38,9 +41,11 @@ git rev-parse --short HEAD && git status --porcelain
 
 Record `BASE_SHA` and pre-existing dirty paths. Never overwrite unrelated work. Never perform git writes unless the user explicitly asks.
 
+Keep shell commands simple enough to be checked before they run: plain commands from the working directory, without loops or shell variables. Use `Read` and `Grep` for file contents.
+
 ## 1. Three gates before any code
 
-**Objection gate.** A request is not a settled decision just because it arrived as an instruction. If you would solve this differently — the problem is already solved elsewhere in the repository, a smaller change buys the same result, the approach fights a pattern the codebase relies on — say so **before** classifying: the objection, the evidence for it (`path:line`, a documented rule, a concrete failure scenario), and the alternative, in three lines or fewer. Then let the user choose, and carry out what they choose without reopening it.
+**Objection gate.** A request is not a settled decision just because it arrived as an instruction. If you would solve this differently — the problem is already solved elsewhere in the repository, a smaller change buys the same result, the approach fights a pattern the codebase relies on — say so **before** classifying: the objection, the evidence for it (`path:line`, a documented rule, a concrete failure scenario), and the alternative, kept short enough to decide from at a glance. Then let the user choose, and carry out what they choose without reopening it.
 
 An objection needs evidence; a preference is not one, and neither is a risk that applies to every change. **Having none is the normal case** — then say nothing and proceed. Never invent a concern to look rigorous, and never soften one that is real.
 
@@ -58,7 +63,7 @@ The self-review is what keeps this path from being the unchecked one: no second 
 
 This is the default for a change that is confined to one area, has an obvious implementation, and touches none of the triggers below.
 
-**Risk triggers — the canonical list.** Hitting any one of these means the change is not small, whatever its line count: stop, and go to section 3. The same list classifies a change as high-risk and sets how many reviewers it gets, so a new kind of risk is added here once and takes effect everywhere.
+**Risk triggers — the canonical list.** Hitting any one of these means the change is not small, whatever its line count: stop, and go to section 3. The same list classifies a change as high-risk and sets how many reviewers it gets.
 
 - database schema, migrations, or a write that changes existing rows
 - a public API, a cross-layer contract, an emitted event, or a shared type
